@@ -1,0 +1,92 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// Dev-only helper mod, shared by all mod projects from ../dev_util (noon world, GUI scale 5). Only wired in when that
+// folder exists beside this project (so CI and other clones build normally); never part of the released jar.
+def devUtilDir = file('../dev_util')
+sourceSets {
+	dev {
+		if (devUtilDir.exists()) {
+			java { srcDir "${devUtilDir}/java" }
+			resources { srcDir "${devUtilDir}/resources" }
+		}
+	}
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	runs {
+		client {
+			runDir "run" // dev client files (saves, options.txt) live in ./run
+		}
+	}
+
+	mods {
+		"__MOD_ID__" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+if (devUtilDir.exists()) {
+	loom {
+		mods {
+			"dev_util" {
+				sourceSet sourceSets.dev
+			}
+		}
+	}
+	// The dev mod's Java code uses Minecraft's client classes and Fabric API.
+	sourceSets.dev.compileClasspath += sourceSets.client.compileClasspath + sourceSets.client.output
+}
+
+// Headless game tests: `./gradlew runGameTest` starts a test server, runs the @GameTest methods in src/gametest and exits.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "__MOD_ID___test"
+		enableGameTests = true
+		enableClientGameTests = false
+		eula = true
+	}
+}
+
+dependencies {
+	// The shared dev_util mod is added to the run classpath only; it is not part of the released jar.
+	runtimeOnly sourceSets.dev.output
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	// Lint: warnings are shown on every build; `-PlintStrict` (npm run lint, CI) makes them errors.
+	it.options.compilerArgs += ['-Xlint:all,-processing,-serial,-this-escape,-classfile']
+	if (project.hasProperty('lintStrict')) it.options.compilerArgs += ['-Werror']
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+	from("LICENSE") {
+		rename { "${it}_$projectName" }
+	}
+}
