@@ -1,0 +1,13 @@
+.gradle/
+build/
+run/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+node_modules/
+# Added by code-review-graph
+.code-review-graph/
+# Local Claude Code / code-review-graph setup (personal, not part of the mod)
+.mcp.json
+.claude/
