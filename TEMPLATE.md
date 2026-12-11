@@ -1,6 +1,6 @@
 # Mod template
 
-A minimal Fabric mod for Minecraft 26.3 with game tests, lint, releases and docs already wired up.
+A minimal Fabric mod for Minecraft 26.4 with game tests, lint, releases and docs already wired up.
 
 ## Make a new mod
 

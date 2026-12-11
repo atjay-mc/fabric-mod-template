@@ -4,7 +4,7 @@
 // A pre-release is built from any non-main branch (for example one that targets a Minecraft snapshot). It never touches gradle.properties,
 // CHANGELOG.md or the stable tags: only the jar's version is overridden (-Pversion=...).
 //   tag:      v<base>-<channel>.<n>                      e.g. v2.2.0-alpha.1
-//   version:  <base>-<channel>.<n>+<minecraft_version>   e.g. 2.2.0-alpha.1+26.3
+//   version:  <base>-<channel>.<n>+<minecraft_version>   e.g. 2.2.0-alpha.1+26.4
 // <base> is the stable version this pre-release leads up to: BASE if given, otherwise the next minor of the version in gradle.properties.
 // <n> counts up from the existing tags of the same base and channel.
 //
