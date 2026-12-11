@@ -69,7 +69,7 @@ if (lang) {
 const props = readFileSync('gradle.properties', 'utf8');
 const ver = props.match(/^version=(\d+\.\d+\.\d+)\+[\w.]+$/m);
 const changelogVersion = process.env.RELEASE_VERSION || (ver && ver[1]); // the release workflow passes the pushed tag's version
-if (!ver) fail('gradle.properties: version must look like 1.2.3+26.3');
+if (!ver) fail('gradle.properties: version must look like 1.2.3+26.4');
 else if (existsSync('CHANGELOG.md') && !new RegExp(`^## ${changelogVersion.replaceAll('.', '\\.')} `, 'm').test(readFileSync('CHANGELOG.md', 'utf8'))) {
   fail(`CHANGELOG.md: no "## ${changelogVersion} (date)" entry`);
 }
