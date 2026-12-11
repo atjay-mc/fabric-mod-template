@@ -1,0 +1,67 @@
+name: Pre-release
+
+# Run by hand from the Actions tab, on any branch except main: builds the branch, runs the game tests and publishes the jar
+# as a GitHub pre-release (alpha or beta). Stable releases stay with release.yml; this never touches gradle.properties,
+# CHANGELOG.md or the stable version tags.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: alpha = early and rough, beta = mostly working
+        type: choice
+        options: [alpha, beta]
+        default: alpha
+      base:
+        description: Stable version this leads up to, e.g. 2.2.0 (empty = next minor)
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  prerelease:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the planner reads the existing tags
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Plan the pre-release
+        id: plan
+        env:
+          CHANNEL: ${{ github.event.inputs.channel }}
+          BASE: ${{ github.event.inputs.base }}
+        run: node scripts/prerelease.mjs
+
+      - name: Build and run the game tests
+        run: |
+          chmod +x gradlew
+          ./gradlew build -Pversion=${{ steps.plan.outputs.full }} --no-daemon
+
+      - name: Publish the GitHub pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          CHANNEL: ${{ steps.plan.outputs.channel }}
+          MC: ${{ steps.plan.outputs.minecraft }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "$TAG"
+          gh release create "$TAG" build/libs/*.jar --verify-tag --prerelease \
+            --title "${{ github.event.repository.name }} $TAG" \
+            --notes "$CHANNEL build for Minecraft $MC. Not a stable release: expect bugs, and it only runs on that Minecraft version."

@@ -1,0 +1,28 @@
+{
+  "name": "__REPO__",
+  "private": true,
+  "author": "1atharvad",
+  "description": "Task runner for the __MOD_NAME__ Fabric mod (wraps Gradle and git release steps).",
+  "homepage": "https://github.com/atjay-mc/__REPO__#readme",
+  "bugs": {
+    "url": "https://github.com/atjay-mc/__REPO__/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atjay-mc/__REPO__.git"
+  },
+  "license": "MIT",
+  "scripts": {
+    "build": "./gradlew build",
+    "lint": "node scripts/lint.mjs && ./gradlew compileJava compileClientJava compileGametestJava compileDevJava -PlintStrict",
+    "lint:fast": "node scripts/lint.mjs",
+    "clean": "./gradlew clean",
+    "test": "./gradlew runGameTest",
+    "client": "node scripts/prepare-client.mjs && ./gradlew runClient",
+    "client:fresh": "node scripts/prepare-client.mjs --fresh && ./gradlew runClient",
+    "client:new-world": "node scripts/prepare-client.mjs --new-world --run",
+    "server": "./gradlew runServer",
+    "version": "grep '^version=' gradle.properties",
+    "release:dry": "node scripts/release.mjs --dry"
+  }
+}

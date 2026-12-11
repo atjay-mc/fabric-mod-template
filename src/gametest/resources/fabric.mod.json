@@ -1,0 +1,13 @@
+{
+	"schemaVersion": 1,
+	"id": "__MOD_ID___test",
+	"version": "1.0.0",
+	"name": "__MOD_NAME__ tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": ["dev.__PKG__.test.__CLASS__GameTests"]
+	},
+	"depends": {
+		"__MOD_ID__": "*"
+	}
+}

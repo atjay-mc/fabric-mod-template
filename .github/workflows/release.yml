@@ -1,0 +1,93 @@
+name: Release
+
+# Every push to main: lint, run the game tests, build. If the commits since the last tag include a feat, fix, perf or
+# revert (or a breaking change), CI also decides patch / minor / major from the commit messages, bumps the version,
+# updates CHANGELOG.md, tags it and publishes a GitHub Release with the jar attached.
+#   feat! / BREAKING CHANGE -> major,  feat -> minor,  fix / perf / revert -> patch
+#   docs / chore / ci / test / refactor / style / build alone do not make a release.
+# The very first run (no tag yet) releases the version already in gradle.properties as is.
+# Run it by hand from the Actions tab to force a bump (patch / minor / major).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Force the bump (auto = decide from the commit messages)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # the release commit CI pushes carries [skip ci] so it never triggers another run
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the planner reads the commit history and tags
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Plan the release (decides patch / minor / major)
+        id: plan
+        env:
+          BUMP: ${{ github.event.inputs.bump == 'auto' && '' || github.event.inputs.bump }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/release.mjs --ci
+
+      - name: Lint
+        env:
+          RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          chmod +x gradlew
+          node scripts/lint.mjs
+          ./gradlew compileJava compileClientJava compileGametestJava -PlintStrict --no-daemon
+
+      - name: Build and run the game tests
+        run: ./gradlew build --no-daemon
+
+      - name: Keep the built jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: build/libs/*.jar
+          if-no-files-found: error
+
+      - name: Push the release commit and tag
+        if: steps.plan.outputs.release == 'true' && steps.plan.outputs.existing != 'true'
+        run: |
+          if [ "${{ steps.plan.outputs.committed }}" = "true" ]; then git push origin HEAD:main; fi
+          git push origin "${{ steps.plan.outputs.tag }}"
+
+      - name: Publish the GitHub Release
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SEMVER: ${{ steps.plan.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists, nothing to do."; exit 0; fi
+          awk -v v="$SEMVER" 'index($0, "## " v " ") == 1 {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Release $TAG" > notes.md
+          gh release create "$TAG" build/libs/*.jar --verify-tag \
+            --title "${{ github.event.repository.name }} $TAG" --notes-file notes.md

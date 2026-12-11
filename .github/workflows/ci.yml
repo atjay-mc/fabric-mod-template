@@ -1,0 +1,44 @@
+name: CI
+
+# Pull requests and branches other than main: lint, run the game tests, build the jar.
+# Pushes to main are handled (and released when needed) by release.yml.
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Lint (JSON, mixins, translations, versions, then a strict Java compile)
+        run: |
+          chmod +x gradlew
+          node scripts/lint.mjs
+          ./gradlew compileJava compileClientJava compileGametestJava -PlintStrict --no-daemon
+
+      - name: Build and run the game tests
+        run: ./gradlew build --no-daemon
+
+      - name: Keep the built jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: build/libs/*.jar
+          if-no-files-found: error
