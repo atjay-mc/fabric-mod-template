@@ -23,6 +23,7 @@
     "client:new-world": "node scripts/prepare-client.mjs --new-world --run",
     "server": "./gradlew runServer",
     "version": "grep '^version=' gradle.properties",
+    "deploy": "node scripts/deploy.mjs",
     "release:dry": "node scripts/release.mjs --dry"
   }
 }

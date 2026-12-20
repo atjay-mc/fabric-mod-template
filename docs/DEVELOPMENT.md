@@ -23,5 +23,7 @@ Manual checks are in [CLIENT_CHECKLIST.md](CLIENT_CHECKLIST.md).
 ## Releases
 `release.yml` runs on every push to `main` and releases from the commit messages: `feat!:` major, `feat:` minor, `fix:`/`perf:`/`revert:` patch. Nothing is released until the first such commit. `prerelease.yml` is run by hand on any other branch for alpha and beta builds. `ci.yml` checks pull requests and other branches.
 
+Without GitHub Actions, release from your machine with the GitHub CLI signed in: `npm run deploy` on `main`, or `npm run deploy -- alpha` (or `beta`) on any other branch. It does the same steps, **pushes** and publishes the release. `BUMP` and `BASE` work as environment variables. Add `--dry` (`npm run deploy -- --dry`) to run the checks and tests without committing, tagging, pushing or publishing.
+
 ## How it works
 Describe each mixin and the rule it implements here.
