@@ -3,7 +3,7 @@ name: Release
 # Every push to an mc-<version> branch (mc-26.3, mc-26.4, ...): lint, run the game tests, build. Each such branch is the
 # release line of one Minecraft version; main only follows the newest one and never releases. If the commits since the
 # last tag on that branch include a feat, fix, perf or revert (or a breaking change), CI also decides patch / minor /
-# major from the commit messages, bumps the version, updates CHANGELOG.md, tags it (v1.1.0+26.3), pushes the commit and
+# major from the commit messages, bumps the version, updates CHANGELOG.md, tags it (v1.1.0), pushes the commit and
 # tag to that same branch, and publishes a GitHub Release with the jar attached (never marked "Latest", since several
 # branches release in parallel), then starts the Modrinth upload.
 #   feat! / BREAKING CHANGE -> major,  feat -> minor,  fix / perf / revert -> patch

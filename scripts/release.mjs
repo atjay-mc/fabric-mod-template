@@ -8,8 +8,9 @@
 //   - no tag yet: the version already in gradle.properties is the first release (tagged as is, no bump), but only once
 //     a feat/fix/perf/revert or breaking commit exists (a scaffold-only history releases nothing)
 //   - HEAD already carries the latest tag: that tagged version is (re)published
-// The "+26.4" Minecraft suffix of the version is kept as is, and tags carry it too (v1.1.0+26.4), so each mc-<version>
-// branch has its own version line and two branches can never collide on a tag. Older tags without the suffix still work.
+// The "+26.4" Minecraft suffix stays in gradle.properties (it is in the jar's name), but tags are the plain version
+// (v1.1.0). A version number is used once for the whole repo: if another mc-<version> branch already released it, the
+// patch number goes up until it is free, so two branches can never collide on a tag.
 //
 //   node scripts/release.mjs --dry            print the plan, change nothing
 //   node scripts/release.mjs --ci             apply it: bump gradle.properties, update CHANGELOG.md, commit, tag
@@ -38,12 +39,8 @@ if (!dry && !ci && git('status', '--porcelain')) {
 }
 
 let lastTag = '';
-// This branch's own tags (v1.1.0+26.3) first, so a tag from another release line that was merged in is never the base;
-// the older tags without a suffix are the fallback.
-const describe = (...match) => git('describe', '--tags', '--abbrev=0', '--exclude', 'v*-alpha.*', '--exclude', 'v*-beta.*', ...match);
-try { lastTag = describe('--match', `v[0-9]*${mc}`); } catch {
-  try { lastTag = describe('--match', 'v[0-9]*', '--exclude', 'v*+*'); } catch { /* no tag yet */ }
-}
+// The newest tag reachable from this branch (older tags may carry a +<mc> suffix).
+try { lastTag = git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', '--exclude', 'v*-alpha.*', '--exclude', 'v*-beta.*'); } catch { /* no tag yet */ }
 const head = git('rev-parse', 'HEAD');
 
 // 1) first release: publish the version that is already in gradle.properties
@@ -58,7 +55,7 @@ if (!lastTag) {
     out({ release: false });
     process.exit(0);
   }
-  const tag = `v${current}${mc}`;
+  const tag = `v${current}`;
   console.log(`No tag yet: first release is ${tag} (version from gradle.properties).`);
   if (!dry) git('tag', '-a', tag, '-m', tag);
   out({ release: true, tag, version: current, full: `${current}${mc}`, committed: false });
@@ -94,8 +91,11 @@ if (!bump) {
 
 let [M, m, p] = [Number(maj), Number(min), Number(pat)];
 if (bump === 'major') { M++; m = 0; p = 0; } else if (bump === 'minor') { m++; p = 0; } else { p++; }
+// every version any branch has released (tags are fetched in full), so the number is never reused
+const used = new Set(git('tag', '--list', 'v[0-9]*').split('\n').map((t) => t.slice(1).split('+')[0]));
+while (used.has(`${M}.${m}.${p}`)) p++;
 const next = `${M}.${m}.${p}`;
-const tag = `v${next}${mc}`;
+const tag = `v${next}`;
 
 const groups = { feat: 'Added', fix: 'Fixed', perf: 'Performance', revert: 'Reverted' };
 const sections = {};
