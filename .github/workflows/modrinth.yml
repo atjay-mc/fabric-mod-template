@@ -1,0 +1,59 @@
+name: Modrinth
+
+# Uploads a GitHub release to Modrinth: takes the release's jar and notes, and tags the Modrinth version with the Minecraft
+# version in the jar's name (<mod_id>-1.0.0+26.3.jar -> 26.3). It builds nothing and pushes nothing, so it works for any
+# release from any branch (for example v1.0.0 from mc-26.3). release.yml starts it after every stable release.
+# Run it by hand from the Actions tab: give the release tag (required, so it can never pick the wrong release). GitHub only starts a workflow_dispatch
+# workflow whose file is on the default branch, so main must carry this file (main follows the newest mc-* branch).
+# Needs the repo variable MODRINTH_ID (the Modrinth project ID) and the secret MODRINTH_TOKEN; skipped while MODRINTH_ID is empty.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: GitHub release tag to upload, e.g. v1.0.0+26.3
+        type: string
+        required: true
+      channel:
+        description: Modrinth release channel
+        type: choice
+        options: [release, beta, alpha]
+        default: release
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: vars.MODRINTH_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the release jar and notes
+        id: rel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="$INPUT_TAG"
+          mkdir dist
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.jar' --dir dist
+          rm -f dist/*-sources.jar dist/*-dev.jar dist/*-javadoc.jar
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          full=$(basename dist/*.jar .jar)   # <mod_id>-1.0.0+26.3
+          full=${full#*-}                    # 1.0.0+26.3
+          { echo "tag=$tag"; echo "full=$full"; echo "mc=${full#*+}"; } >> "$GITHUB_OUTPUT"
+
+      - name: Publish to Modrinth
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          modrinth-id: ${{ vars.MODRINTH_ID }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          files: dist/*.jar
+          name: ${{ github.event.repository.name }} ${{ steps.rel.outputs.tag }}
+          version: ${{ steps.rel.outputs.full }}
+          version-type: ${{ inputs.channel || 'release' }}
+          loaders: fabric
+          game-versions: ${{ steps.rel.outputs.mc }}
+          changelog-file: notes.md
+          dependencies: |
+            fabric-api(required)
+            modmenu(optional)

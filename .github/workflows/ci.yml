@@ -1,10 +1,10 @@
 name: CI
 
-# Pull requests and branches other than main: lint, run the game tests, build the jar.
-# Pushes to main are handled (and released when needed) by release.yml.
+# Pull requests and branches other than main and mc-*: lint, run the game tests, build the jar.
+# Pushes to an mc-<version> branch are handled (and released when needed) by release.yml; main does not build.
 on:
   push:
-    branches-ignore: [main]
+    branches-ignore: [main, 'mc-*']
   pull_request:
 
 permissions:

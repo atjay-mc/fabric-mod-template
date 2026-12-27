@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Manual release from your machine, for when GitHub Actions is not available. Same steps as the workflows.
 //
-//   npm run deploy                    on main: what release.yml does (BUMP=patch|minor|major forces the bump)
-//   npm run deploy -- alpha|beta      on any other branch: what prerelease.yml does (BASE=2.2.0 optional)
+//   npm run deploy                    on an mc-<version> branch: what release.yml does (BUMP=patch|minor|major forces the bump)
+//   npm run deploy -- alpha|beta      on any branch except main: what prerelease.yml does (BASE=2.2.0 optional)
 //   add --dry to either                run the checks and tests; no commit, tag, push or publish (works uncommitted)
 //
 // Needs the GitHub CLI, signed in (`gh auth login`). If publishing a stable release fails, fix the cause and run it again.
@@ -26,7 +26,8 @@ const publish = (tag, ...args) => {
 const dry = process.argv.includes('--dry');
 const channel = process.argv.slice(2).find((a) => a !== '--dry');
 const branch = read('git', 'branch', '--show-current');
-if ((branch === 'main') === Boolean(channel)) throw new Error('Run `npm run deploy` on main, or `npm run deploy -- alpha|beta` on any other branch.');
+const releaseBranch = branch.startsWith('mc-');
+if (branch === 'main' || (!channel && !releaseBranch)) throw new Error('Run `npm run deploy` on an mc-<version> branch, or `npm run deploy -- alpha|beta` on any branch except main.');
 if (!dry && read('git', 'status', '--porcelain')) throw new Error('Commit or stash your changes first.');
 run('gh', ['auth', 'status']);
 run('git', ['fetch', '--tags', 'origin']);
@@ -40,7 +41,7 @@ if (channel) {
 		publish(tag, '--prerelease', '--notes', `${channel} build for Minecraft ${minecraft}. Not a stable release: expect bugs, and it only runs on that Minecraft version.`);
 	}
 } else {
-	run('git', ['merge-base', '--is-ancestor', 'origin/main', 'HEAD']); // stops here if main is behind: pull first
+	run('git', ['merge-base', '--is-ancestor', `origin/${branch}`, 'HEAD']); // stops here if the branch is behind: pull first
 	run(process.execPath, ['scripts/lint.mjs']);
 	gradle('clean', 'compileJava', 'compileClientJava', 'compileGametestJava', '-PlintStrict');
 	gradle('build'); // compiles and runs the game tests before anything is committed or tagged
@@ -48,8 +49,8 @@ if (channel) {
 	if (release && !dry) {
 		run(process.execPath, ['scripts/lint.mjs'], { RELEASE_VERSION: version });
 		gradle('clean', 'assemble'); // rebuild the jar with the new version number
-		run('git', ['push', '--atomic', 'origin', 'HEAD:main', tag]);
+		run('git', ['push', '--atomic', 'origin', `HEAD:${branch}`, tag]);
 		const notes = readFileSync('CHANGELOG.md', 'utf8').split(/^## /m).find((s) => s.startsWith(`${version} `));
-		publish(tag, '--notes', notes ? notes.slice(notes.indexOf('\n')).trim() : `Release ${tag}`);
+		publish(tag, '--latest=false', '--notes', notes ? notes.slice(notes.indexOf('\n')).trim() : `Release ${tag}`);
 	}
 }
