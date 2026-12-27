@@ -1,16 +1,20 @@
 name: Release
 
-# Every push to main: lint, run the game tests, build. If the commits since the last tag include a feat, fix, perf or
-# revert (or a breaking change), CI also decides patch / minor / major from the commit messages, bumps the version,
-# updates CHANGELOG.md, tags it and publishes a GitHub Release with the jar attached.
+# Every push to an mc-<version> branch (mc-26.3, mc-26.4, ...): lint, run the game tests, build. Each such branch is the
+# release line of one Minecraft version; main only follows the newest one and never releases. If the commits since the
+# last tag on that branch include a feat, fix, perf or revert (or a breaking change), CI also decides patch / minor /
+# major from the commit messages, bumps the version, updates CHANGELOG.md, tags it (v1.1.0+26.3), pushes the commit and
+# tag to that same branch, and publishes a GitHub Release with the jar attached (never marked "Latest", since several
+# branches release in parallel), then starts the Modrinth upload.
 #   feat! / BREAKING CHANGE -> major,  feat -> minor,  fix / perf / revert -> patch
 #   docs / chore / ci / test / refactor / style / build alone do not make a release.
-# The very first run (no tag yet) releases the version already in gradle.properties as is.
+# The very first release (no tag yet) publishes the version already in gradle.properties as is, but only once a feat, fix,
+# perf or revert commit exists; a scaffold-only history (chore) releases nothing.
 # Run it by hand from the Actions tab to force a bump (patch / minor / major).
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches: ['mc-*']
+  workflow_dispatch:   # pick an mc-* branch when you run it
     inputs:
       bump:
         description: Force the bump (auto = decide from the commit messages)
@@ -20,6 +24,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # to start modrinth.yml
 
 concurrency:
   group: release
@@ -28,7 +33,7 @@ concurrency:
 jobs:
   release:
     # the release commit CI pushes carries [skip ci] so it never triggers another run
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    if: startsWith(github.ref, 'refs/heads/mc-') && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -76,7 +81,7 @@ jobs:
       - name: Push the release commit and tag
         if: steps.plan.outputs.release == 'true' && steps.plan.outputs.existing != 'true'
         run: |
-          if [ "${{ steps.plan.outputs.committed }}" = "true" ]; then git push origin HEAD:main; fi
+          if [ "${{ steps.plan.outputs.committed }}" = "true" ]; then git push origin "HEAD:$GITHUB_REF_NAME"; fi
           git push origin "${{ steps.plan.outputs.tag }}"
 
       - name: Publish the GitHub Release
@@ -89,5 +94,14 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists, nothing to do."; exit 0; fi
           awk -v v="$SEMVER" 'index($0, "## " v " ") == 1 {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Release $TAG" > notes.md
-          gh release create "$TAG" build/libs/*.jar --verify-tag \
+          gh release create "$TAG" build/libs/*.jar --verify-tag --latest=false \
             --title "${{ github.event.repository.name }} $TAG" --notes-file notes.md
+
+      # Stable releases only (alpha and beta stay on GitHub). modrinth.yml uploads the release we just made; it is skipped
+      # while the repo variable MODRINTH_ID is empty. Started as its own run, so a failure there never touches this release.
+      - name: Start the Modrinth upload
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: gh workflow run modrinth.yml --ref "$GITHUB_REF_NAME" -f tag="$TAG"
